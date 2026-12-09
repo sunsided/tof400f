@@ -2,7 +2,7 @@
 
 Firmware for the MKR WiFi 1010 (ATSAMD21G18A, Cortex-M0+, 48 MHz) that runs the
 `tof400f-ng` drivers against a real TOF400F. It prints one `PASS` / `FAIL` / `INFO` line
-per check on the USB serial port. Then it streams distance frames, 100 per second, for
+per check on the USB serial port. Then it streams distance frames, one per read (about 210 per second), for
 the viewer in [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer).
 
 ## Quick start
@@ -142,8 +142,8 @@ flowchart LR
   reading then stays at that object's distance. Keep the cone clear.
 - **The module sets the measurement rate, not the poll rate.** Over the UART a new value
   comes every 200 ms in long-distance mode (up to 4 m) and every 30 ms in
-  high-precision mode (up to 1.3 m). The firmware polls every 10 ms, so it sends the same
-  value several times. Faster ranging needs I²C passthrough and the `Vl53l1x` driver.
+  high-precision mode (up to 1.3 m). The firmware reads as fast as the module answers,
+  about 210 times per second, so it sends the same value many times. Faster ranging needs I²C passthrough and the `Vl53l1x` driver.
 - **A read of a write-only register gets no reply**, not a Modbus exception. The driver
   times out, and the module answers the next request.
 - **Unrequested output frames look exactly like read replies of `0x0010`.** With a

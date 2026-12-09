@@ -166,7 +166,7 @@ fn main() -> ! {
 
     println!();
     println!("{} passed, {} failed.", report.passed, report.failed);
-    println!("Streaming distance frames (tof400f-wire, COBS + postcard), 100 per second.");
+    println!("Streaming distance frames (tof400f-wire, COBS + postcard), one per read.");
     live(&mut module)
 }
 
@@ -451,9 +451,13 @@ fn check_offset(sensor: &mut Vl53l1x<I2c, Delay>, report: &mut Report) {
     );
 }
 
-/// Streams one distance frame every 10 ms, forever. The module measures every 30 ms (high
-/// precision) or 200 ms (long distance), so frames repeat a value until the next
-/// measurement. See the `tof400f-wire` crate.
+/// Streams one distance frame per read, forever, while a terminal has the port open.
+///
+/// The loop does not wait: the module's reply sets the rate, about 210 frames per second
+/// on the bench. The module measures every 30 ms (high precision) or 200 ms (long
+/// distance), so frames repeat a value until the next measurement. With the port closed
+/// the frames are dropped, not queued, so a terminal that opens the port gets live
+/// frames. See the `tof400f-wire` crate.
 fn live(module: &mut Module) -> ! {
     let mut sequence = 0_u32;
     let mut buffer = [0; tof400f_wire::MAX_ENCODED_LEN];
@@ -467,12 +471,13 @@ fn live(module: &mut Module) -> ! {
         };
         let frame = Frame { sequence, reading };
 
-        if let Ok(encoded) = tof400f_wire::encode(&frame, &mut buffer) {
+        let encoded = tof400f_wire::encode(&frame, &mut buffer);
+
+        if let (true, Ok(encoded)) = (console::is_open(), encoded) {
             console::write(encoded);
         }
 
         sequence = sequence.wrapping_add(1);
-        sleep_ms(10);
     }
 }
 
