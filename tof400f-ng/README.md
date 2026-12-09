@@ -77,7 +77,39 @@ tables; see [docs/protocol.md](https://github.com/sunsided/tof400f/blob/main/doc
   waits for the next frame.
 
 Setting `I2cPassthrough(true)` is stored in the module's flash and applies after a
-restart. The manual does not say if the UART still answers in I²C mode.
+restart. The manual does not say if the UART still answers in I²C mode; on the tested
+module it does, so `I2cPassthrough(false)` and a restart give UART mode back.
+
+## Speed and quality
+
+The two modes read the same sensor, but the UART mode lets the module's MCU choose the
+settings.
+
+| | UART (`Tof400f`) | I²C passthrough (`Vl53l1x`) |
+|---|---|---|
+| New value every | 200 ms (long distance, 4 m) or 30 ms (high precision, 1.3 m) | the timing budget: 15 ms to 500 ms; at most 50 Hz |
+| Range | the two module presets | short (1.3 m) or long (4 m), any budget |
+| Per reading | distance only; `0xFFFF` if not valid | distance, range status, signal and ambient rates, SPAD count |
+| Tuning | none | timing budget, inter-measurement period, region of interest, sigma and signal thresholds, distance interrupt |
+| Bus cost | 15 bytes at 115200 baud, about 1.3 ms per read | a few register reads at 100 kHz or 400 kHz |
+
+Reading the UART faster than the module measures returns the same value again. For
+more than about 33 readings per second, or to drop doubtful readings by their range
+status, use I²C passthrough.
+
+On the bench (one module, a target at about 0.88 m, indoors):
+
+| Mode | Readings | Spread |
+|---|---|---|
+| UART, long distance | 881 mm to 887 mm | about ±3 mm |
+| UART, high precision | 871 mm to 872 mm | about ±1 mm |
+| I²C, long, 100 ms budget | 883 mm to 889 mm, all `Valid`, signal ≈ 10.8 Mcps | about ±3 mm |
+
+The values differ by about 10 mm between the modes: the module's stored offset applies to
+the UART presets. A longer timing budget gives less noise and more range; strong ambient
+light (sunlight) shortens the range in both modes. The sensor does not measure closer
+than about 4 cm; it reports `Distance::Invalid` (UART) or a range status other than
+`Valid` (I²C) there.
 
 ## Hardware check
 

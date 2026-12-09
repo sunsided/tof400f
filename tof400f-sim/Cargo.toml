@@ -1,6 +1,8 @@
 [package]
 name = "tof400f-sim"
 description = "Behavioral models of the TOF400F module (Modbus over UART) and its VL53L1X sensor (I2C) for tests"
+keywords = ["tof400f", "vl53l1x", "simulator", "testing", "modbus"]
+categories = ["embedded", "development-tools::testing"]
 publish = false
 version.workspace = true
 authors.workspace = true

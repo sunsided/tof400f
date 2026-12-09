@@ -26,14 +26,16 @@ them, and lists the defects of `vl53l1x-uld` that this port fixes.
 [docs/protocol.md](https://github.com/sunsided/tof400f/blob/main/docs/protocol.md) lists every
 protocol fact with its source and status. The vendor manual contradicts itself on the
 range mode values (`0x0004`) and on the SDA/SCL pin descriptions. It says nothing about
-error replies or about the UART in I²C mode.
+error replies (the module sends none) or about the UART in I²C mode (it still answers).
 
 ## Status
 
-Written from the manual and ST's ULD, without a module on the bench. The tests check the
+Written from the manual and ST's ULD, then checked on a module. The tests check the
 manual's byte examples and run the drivers against behavioral models.
 [`examples/arduino-mkr1010`](https://github.com/sunsided/tof400f/tree/main/examples/arduino-mkr1010)
-checks the claims on real hardware.
+runs both drivers against a real module; all its checks pass. The
+[`tof400f-ng` README](https://github.com/sunsided/tof400f/tree/main/tof400f-ng#speed-and-quality)
+compares the speed and quality of the UART and I²C modes.
 
 ## License
 
