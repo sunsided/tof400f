@@ -84,8 +84,10 @@ manual says that the settings stay when the power is off (§4.1).
 - **Address change**: ASSUMED. The manual does not say from which address the module
   echoes the write to `0x0002`. The driver accepts the echo from the old or the new
   address.
-- **I²C passthrough**: ASSUMED. The manual does not say if the UART still answers in
-  I²C mode.
+- **I²C passthrough**: OBSERVED. After `0x0009` = 1 and a restart, the UART still
+  answers pings, and the VL53L1X answers at `0x29` (model ID `0xEACC`). The `Vl53l1x`
+  driver of `tof400f-ng` ranges normally. `0x0009` = 0 over the UART, then a restart,
+  gives UART mode back.
 
 ## VL53L1X over I²C (ULD)
 
