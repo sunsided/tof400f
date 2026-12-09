@@ -1,0 +1,40 @@
+[package]
+name = "tof400f-ng"
+description = "Platform-agnostic no_std driver for the TOF400F VL53L1X laser ranging module: Modbus RTU over UART and the VL53L1X over I2C, blocking and async"
+categories = ["embedded", "hardware-support", "no-std"]
+keywords = ["tof400f", "vl53l1x", "time-of-flight", "modbus", "no-std"]
+readme = "README.md"
+# The tests need the unpublished sim crate.
+exclude = ["tests/"]
+version = "0.1.0"
+authors.workspace = true
+license = "(EUPL-1.2 OR MIT OR Apache-2.0) AND BSD-3-Clause"
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+async = ["dep:embedded-io-async", "dep:embedded-hal-async"]
+defmt = ["dep:defmt", "tof400f-commands/defmt"]
+
+[dependencies]
+defmt = { workspace = true, optional = true }
+embedded-hal.workspace = true
+embedded-hal-async = { workspace = true, optional = true }
+embedded-io.workspace = true
+embedded-io-async = { workspace = true, optional = true }
+hardware-commands.workspace = true
+tof400f-commands.workspace = true
+
+[dev-dependencies]
+embassy-futures.workspace = true
+embedded-io.workspace = true
+proptest.workspace = true
+tof400f-sim.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--html-in-header", "docs/mermaid.html"]

@@ -1,0 +1,19 @@
+[package]
+name = "tof400f-sim"
+description = "Behavioral models of the TOF400F module (Modbus over UART) and its VL53L1X sensor (I2C) for tests"
+publish = false
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+embedded-hal.workspace = true
+embedded-io.workspace = true
+embedded-io-async.workspace = true
+fake-bus.workspace = true
