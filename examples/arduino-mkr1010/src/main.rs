@@ -91,9 +91,7 @@ fn main() -> ! {
     let mut core = CorePeripherals::take().expect("first take");
     let pins = Pins::new(p.port);
     let mut led = pins.pa20.into_push_pull_output();
-    stage(&mut led, 1);
     undo_bootloader(&mut core, &p.usb);
-    stage(&mut led, 2);
     // The internal oscillator; the DFLL locks to the USB start-of-frame, so USB needs no
     // crystal.
     let mut clocks = GenericClockController::with_internal_32kosc(
@@ -102,16 +100,18 @@ fn main() -> ! {
         &mut p.sysctrl,
         &mut p.nvmctrl,
     );
-    stage(&mut led, 3);
     let gclk0 = clocks.gclk0();
 
     let usb_clock = clocks.usb(&gclk0).expect("USB clock is free");
     let allocator = USB_ALLOCATOR.init(UsbBusAllocator::new(UsbBus::new(
         &usb_clock, &mut p.pm, pins.pa24, pins.pa25, p.usb,
     )));
-    stage(&mut led, 4);
     console::init(allocator);
-    stage(&mut led, 5);
+    // The bus is attached now: the host starts to enumerate at once and gives up on a
+    // device that does not answer, so the handler must run from here on.
+    // SAFETY: the handler only touches state behind a critical section that
+    // `console::init` filled above.
+    unsafe { NVIC::unmask(interrupt::USB) };
 
     let uart_clock = clocks.sercom5_core(&gclk0).expect("SERCOM5 clock is free");
     let uart_pads = atsamd_hal::sercom::uart::Pads::default()
@@ -121,7 +121,6 @@ fn main() -> ! {
         .baud(115_200.Hz(), BaudMode::Fractional(Oversampling::Bits16))
         .enable();
     let serial = BufferedUart::new(uart);
-    stage(&mut led, 6);
 
     // In UART mode the module's MCU masters the I²C bus, and the HAL waits without a limit
     // for a busy bus. So the I²C peripheral starts only after the module releases the bus.
@@ -136,11 +135,7 @@ fn main() -> ! {
             .enable()
     };
     let delay = Delay::new(core.SYST, &mut clocks);
-    stage(&mut led, 7);
 
-    // SAFETY: the handler only touches state behind a critical section that
-    // `console::init` filled above.
-    unsafe { NVIC::unmask(interrupt::USB) };
     // SAFETY: the handler only touches state behind a critical section that
     // `BufferedUart::new` filled above.
     unsafe { NVIC::unmask(interrupt::SERCOM5) };
@@ -171,20 +166,6 @@ fn main() -> ! {
 /// `main` runs; the default handler would loop forever. [`undo_bootloader`] turns it off.
 #[exception]
 fn SysTick() {}
-
-/// Shows start-up stage `number` on `led`: `number` short flashes, then a pause with the
-/// LED on. A hang leaves the LED on after the last stage it reached.
-fn stage(led: &mut impl OutputPin, number: u32) {
-    for _ in 0..number {
-        let _ = led.set_high();
-        sleep_ms(80);
-        let _ = led.set_low();
-        sleep_ms(120);
-    }
-
-    let _ = led.set_high();
-    sleep_ms(300);
-}
 
 /// Stops what the Arduino bootloader leaves running: it jumps here without a reset.
 ///
