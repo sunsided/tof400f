@@ -8,6 +8,12 @@ use tof400f_wire::{Frame, Reading};
 /// How long readings are kept, in seconds. The plot shows at most this much.
 pub const KEEP_SECONDS: f64 = 120.0;
 
+/// Frames after a connect in which the first sequence jump is no loss.
+///
+/// The firmware's USB buffer can still hold frames from before the port opened. They
+/// arrive first, and the jump to the live frames would count as lost frames.
+const SYNC_FRAMES: u64 = 50;
+
 /// One distance reading.
 #[derive(Debug, Clone, Copy)]
 pub struct Sample {
@@ -40,6 +46,9 @@ pub struct History {
     recent: VecDeque<Instant>,
     /// The sequence number of the last frame; `None` before the first.
     last_sequence: Option<u32>,
+    /// Whether sequence jumps count as lost frames. `false` until the first jump or
+    /// [`SYNC_FRAMES`] frames after the start.
+    synced: bool,
     /// Frames the sequence numbers say were lost.
     pub lost: u64,
     /// Frames without a valid measurement (`0xFFFF`), for example a target too close.
@@ -61,6 +70,7 @@ impl Default for History {
             samples: VecDeque::new(),
             recent: VecDeque::new(),
             last_sequence: None,
+            synced: false,
             lost: 0,
             invalid: 0,
             timeouts: 0,
@@ -101,8 +111,10 @@ impl History {
         if let Some(last) = self.last_sequence {
             let gap = sequence.wrapping_sub(last).wrapping_sub(1);
 
-            // A restarted firmware counts from 0 again; that is no loss.
-            if gap < 1_000 {
+            if !self.synced {
+                self.synced = gap > 0 || self.frames >= SYNC_FRAMES;
+            } else if gap < 1_000 {
+                // A restarted firmware counts from 0 again; that is no loss.
                 self.lost += u64::from(gap);
             }
         }
@@ -201,14 +213,18 @@ mod tests {
         let mut history = History::default();
         let now = Instant::now();
 
-        history.push(frame(0, 100), now);
-        history.push(frame(1, 200), now);
-        history.push(frame(4, 300), now);
+        history.push(frame(7, 0), now);
+        history.push(frame(41, 100), now);
+        history.push(frame(42, 200), now);
+        history.push(frame(45, 300), now);
 
-        let stats = history.stats(KEEP_SECONDS).expect("three readings");
-        assert_eq!(history.lost, 2);
-        assert!((stats.mean - 200.0).abs() < 1e-9);
-        assert!((stats.min - 100.0).abs() < 1e-9);
+        let stats = history.stats(KEEP_SECONDS).expect("four readings");
+        assert_eq!(
+            history.lost, 2,
+            "the jump from the stale frame 7 is no loss"
+        );
+        assert!((stats.mean - 150.0).abs() < 1e-9);
+        assert!(stats.min.abs() < 1e-9);
         assert!((stats.max - 300.0).abs() < 1e-9);
     }
 }
