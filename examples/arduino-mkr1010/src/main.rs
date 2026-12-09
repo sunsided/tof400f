@@ -21,6 +21,7 @@ use core::fmt::Debug;
 
 use atsamd_hal::clock::GenericClockController;
 use atsamd_hal::delay::Delay;
+use atsamd_hal::ehal::digital::OutputPin;
 use atsamd_hal::fugit::RateExtU32;
 use atsamd_hal::gpio::{PA08, PA09, Pins};
 use atsamd_hal::pac::{CorePeripherals, Peripherals, interrupt};
@@ -29,16 +30,17 @@ use atsamd_hal::sercom::{Sercom2, i2c};
 use atsamd_hal::usb::UsbBus;
 use cortex_m::asm;
 use cortex_m::peripheral::NVIC;
-use cortex_m_rt::entry;
+use cortex_m_rt::{entry, exception};
 use panic_halt as _;
 use static_cell::StaticCell;
 use tof400f_ng::commands::{
-    BaudRate, I2cPassthrough, LoadCalibration, OffsetCorrection, OutputPeriod, RangeMode, Readable,
-    Register, SlaveAddress, Special, ValueError, XtalkCorrection,
+    BaudRate, Distance, I2cPassthrough, LoadCalibration, OffsetCorrection, OutputPeriod, RangeMode,
+    Readable, Register, SlaveAddress, Special, ValueError, XtalkCorrection,
 };
 use tof400f_ng::serial::Error as SerialError;
 use tof400f_ng::vl53l1x::{Config, MODEL_ID};
 use tof400f_ng::{Tof400f, Vl53l1x};
+use tof400f_wire::{Frame, Reading};
 use usb_device::bus::UsbBusAllocator;
 
 use crate::uart::BufferedUart;
@@ -86,21 +88,30 @@ fn info(name: &str, detail: &dyn Debug) {
 #[entry]
 fn main() -> ! {
     let mut p = Peripherals::take().expect("first take");
-    let core = CorePeripherals::take().expect("first take");
-    let mut clocks = GenericClockController::with_external_32kosc(
+    let mut core = CorePeripherals::take().expect("first take");
+    let pins = Pins::new(p.port);
+    let mut led = pins.pa20.into_push_pull_output();
+    stage(&mut led, 1);
+    undo_bootloader(&mut core, &p.usb);
+    stage(&mut led, 2);
+    // The internal oscillator; the DFLL locks to the USB start-of-frame, so USB needs no
+    // crystal.
+    let mut clocks = GenericClockController::with_internal_32kosc(
         p.gclk,
         &mut p.pm,
         &mut p.sysctrl,
         &mut p.nvmctrl,
     );
-    let pins = Pins::new(p.port);
+    stage(&mut led, 3);
     let gclk0 = clocks.gclk0();
 
     let usb_clock = clocks.usb(&gclk0).expect("USB clock is free");
     let allocator = USB_ALLOCATOR.init(UsbBusAllocator::new(UsbBus::new(
         &usb_clock, &mut p.pm, pins.pa24, pins.pa25, p.usb,
     )));
+    stage(&mut led, 4);
     console::init(allocator);
+    stage(&mut led, 5);
 
     let uart_clock = clocks.sercom5_core(&gclk0).expect("SERCOM5 clock is free");
     let uart_pads = atsamd_hal::sercom::uart::Pads::default()
@@ -110,6 +121,7 @@ fn main() -> ! {
         .baud(115_200.Hz(), BaudMode::Fractional(Oversampling::Bits16))
         .enable();
     let serial = BufferedUart::new(uart);
+    stage(&mut led, 6);
 
     // In UART mode the module's MCU masters the I²C bus, and the HAL waits without a limit
     // for a busy bus. So the I²C peripheral starts only after the module releases the bus.
@@ -124,6 +136,7 @@ fn main() -> ! {
             .enable()
     };
     let delay = Delay::new(core.SYST, &mut clocks);
+    stage(&mut led, 7);
 
     // SAFETY: the handler only touches state behind a critical section that
     // `console::init` filled above.
@@ -132,7 +145,7 @@ fn main() -> ! {
     // `BufferedUart::new` filled above.
     unsafe { NVIC::unmask(interrupt::SERCOM5) };
 
-    wait_for_terminal();
+    wait_for_terminal(&mut led);
 
     let mut report = Report::default();
     let mut module = Tof400f::new(serial, delay);
@@ -150,15 +163,61 @@ fn main() -> ! {
 
     println!();
     println!("{} passed, {} failed.", report.passed, report.failed);
-    println!("Live distance (UART), twice a second:");
+    println!("Streaming distance frames (tof400f-wire, COBS + postcard), 100 per second.");
     live(&mut module)
 }
 
-/// Waits until a terminal opens the USB port and the user presses a key.
-fn wait_for_terminal() {
+/// Ignores the `SysTick` exception. The bootloader leaves it enabled, and it can fire before
+/// `main` runs; the default handler would loop forever. [`undo_bootloader`] turns it off.
+#[exception]
+fn SysTick() {}
+
+/// Shows start-up stage `number` on `led`: `number` short flashes, then a pause with the
+/// LED on. A hang leaves the LED on after the last stage it reached.
+fn stage(led: &mut impl OutputPin, number: u32) {
+    for _ in 0..number {
+        let _ = led.set_high();
+        sleep_ms(80);
+        let _ = led.set_low();
+        sleep_ms(120);
+    }
+
+    let _ = led.set_high();
+    sleep_ms(300);
+}
+
+/// Stops what the Arduino bootloader leaves running: it jumps here without a reset.
+///
+/// The `SysTick` interrupt would land in the default handler, which loops forever. The USB
+/// peripheral is still attached, and its interrupt is still unmasked.
+fn undo_bootloader(core: &mut CorePeripherals, usb: &atsamd_hal::pac::Usb) {
+    core.SYST.disable_interrupt();
+    core.SYST.disable_counter();
+    cortex_m::peripheral::SCB::clear_pendst();
+    NVIC::mask(interrupt::USB);
+    NVIC::unpend(interrupt::USB);
+
+    // Detach from the host; `UsbBus` resets the peripheral once its clock runs. A software
+    // reset here would wait forever: the bootloader's USB clock may be off.
+    usb.device().ctrlb().modify(|_, w| w.detach().set_bit());
+}
+
+/// Waits until a terminal opens the USB port and the user presses a key. Blinks `led`
+/// while no terminal is open, and leaves it on afterwards.
+fn wait_for_terminal(led: &mut impl OutputPin) {
+    let mut ticks = 0_u32;
+
     while !console::is_open() {
         asm::delay(CPU_HZ / 100);
+        ticks = ticks.wrapping_add(1);
+        let _ = if ticks % 50 < 25 {
+            led.set_high()
+        } else {
+            led.set_low()
+        };
     }
+
+    let _ = led.set_high();
 
     println!("TOF400F hardware check (tof400f-ng). Press Enter to start.");
     wait_key();
@@ -243,10 +302,11 @@ fn check_range_modes(module: &mut Module, report: &mut Report) {
 
     for mode in [RangeMode::HighPrecision, RangeMode::LongDistance] {
         let written = module.write(mode);
-        let read_back = module.read::<RangeMode>();
         report.check("write range mode", written.is_ok(), &(mode, written));
+        show_raw_range_mode(module);
+
+        let read_back = module.read::<RangeMode>();
         report.check("read range mode back", read_back == Ok(mode), &read_back);
-        sleep_ms(500);
 
         for _ in 0..3 {
             info("  distance in this mode", &module.distance());
@@ -258,8 +318,18 @@ fn check_range_modes(module: &mut Module, report: &mut Report) {
     report.check("restore range mode", restored.is_ok(), &original);
 }
 
-/// Checks the unrequested output: it arrives, `distance` still works, and it stops.
+/// Prints the raw word of `0x0004` five times, 300 ms apart, after a range mode write.
+fn show_raw_range_mode(module: &mut Module) {
+    for _ in 0..5 {
+        info("  raw 0x0004", &module.read::<Raw<0x0004>>());
+        sleep_ms(300);
+    }
+}
+
+/// Checks the unrequested output: it arrives, `distance` still works, and it stops. Then
+/// restores the original period.
 fn check_output(module: &mut Module, report: &mut Report) {
+    let original = module.read::<OutputPeriod>();
     let on = module.write(OutputPeriod { millis: 200 });
     report.check("output period 200 ms", on.is_ok(), &on);
 
@@ -281,17 +351,20 @@ fn check_output(module: &mut Module, report: &mut Report) {
         silent == Err(SerialError::Timeout),
         &silent,
     );
+
+    if let Ok(original) = original {
+        let restored = module.write(original);
+        report.check("restore output period", restored.is_ok(), &original);
+    }
 }
 
-/// Reads the write-only register `0x0020`. The driver assumes a Modbus exception reply.
-///
-/// A timeout or a value means the assumption is wrong; then `docs/protocol.md` needs a fix.
+/// Reads the write-only register `0x0020`. The module was seen to send no reply at all
+/// (no Modbus exception); `docs/protocol.md` documents that.
 fn check_exception(module: &mut Module, report: &mut Report) {
-    let probe = module.read::<WriteOnlyProbe>();
-    let is_exception = matches!(probe, Err(SerialError::Exception { .. }));
+    let probe = module.read::<Raw<0x0020>>();
     report.check(
-        "read of write-only 0x0020 gives an exception",
-        is_exception,
+        "read of write-only 0x0020 gets no reply",
+        probe.is_err_and(|error| error == SerialError::Timeout),
         &probe,
     );
 
@@ -389,27 +462,41 @@ fn check_offset(sensor: &mut Vl53l1x<I2c, Delay>, report: &mut Report) {
     );
 }
 
-/// Prints the distance twice a second, forever.
+/// Streams one distance frame every 10 ms, forever. The module measures every 30 ms (high
+/// precision) or 200 ms (long distance), so frames repeat a value until the next
+/// measurement. See the `tof400f-wire` crate.
 fn live(module: &mut Module) -> ! {
+    let mut sequence = 0_u32;
+    let mut buffer = [0; tof400f_wire::MAX_ENCODED_LEN];
+
     loop {
-        match module.distance() {
-            Ok(distance) => println!("{} mm", distance.millimeters),
-            Err(error) => println!("error: {error:?}"),
+        let reading = match module.distance() {
+            Ok(Distance::Millimeters(millimeters)) => Reading::Distance { millimeters },
+            Ok(Distance::Invalid) => Reading::Invalid,
+            Err(SerialError::Timeout) => Reading::Timeout,
+            Err(_) => Reading::Error,
+        };
+        let frame = Frame { sequence, reading };
+
+        if let Ok(encoded) = tof400f_wire::encode(&frame, &mut buffer) {
+            console::write(encoded);
         }
 
-        sleep_ms(500);
+        sequence = sequence.wrapping_add(1);
+        sleep_ms(10);
     }
 }
 
-/// A probe that reads the write-only calibration register `0x0020`.
+/// The raw word of register `ADDRESS`, without decoding: for registers whose values
+/// disagree with the manual, and for the write-only `0x0020`.
 #[derive(Debug, Copy, Clone)]
-struct WriteOnlyProbe(#[expect(dead_code, reason = "printed through Debug")] u16);
+struct Raw<const ADDRESS: u16>(#[expect(dead_code, reason = "printed through Debug")] u16);
 
-impl Register for WriteOnlyProbe {
-    const ADDRESS: u16 = 0x0020;
+impl<const ADDRESS: u16> Register for Raw<ADDRESS> {
+    const ADDRESS: u16 = ADDRESS;
 }
 
-impl tof400f_ng::commands::prelude::TryFromBits<u16> for WriteOnlyProbe {
+impl<const ADDRESS: u16> tof400f_ng::commands::prelude::TryFromBits<u16> for Raw<ADDRESS> {
     type Error = ValueError;
 
     fn try_from_bits_ref(value: &u16) -> Result<Self, ValueError> {
@@ -417,4 +504,4 @@ impl tof400f_ng::commands::prelude::TryFromBits<u16> for WriteOnlyProbe {
     }
 }
 
-impl Readable for WriteOnlyProbe {}
+impl<const ADDRESS: u16> Readable for Raw<ADDRESS> {}

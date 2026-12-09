@@ -1,0 +1,17 @@
+[package]
+name = "tof400f-wire"
+description = "Frames that stream TOF400F readings from the MKR firmware to the viewer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
+publish = false
+
+# Shared by the firmware (thumbv6m) and the viewer (host), outside the driver workspace.
+[workspace]
+
+[dependencies]
+corncobs = "0.1.4"
+postcard = "1.1.1"
+serde = { version = "1.0.219", default-features = false, features = ["derive"] }
+tof400f-ng = { path = "../../tof400f-ng" }

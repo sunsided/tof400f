@@ -10,10 +10,9 @@ Sources:
 Status tags: **CONFIRMED** means the manual states it and its examples agree.
 **CONFLICT** means the manual contradicts itself; the entry says which reading the driver
 follows. **ASSUMED** means the manual says nothing; the entry says what the driver
-assumes. No item has been checked against a module yet.
-[`examples/arduino-mkr1010`](../examples/arduino-mkr1010) checks the range mode, the
-output period, the exception reply and I²C passthrough; its README lists what it does
-not check.
+assumes. **OBSERVED** means a module showed it (one TOF400F, checked with
+[`examples/arduino-mkr1010`](../examples/arduino-mkr1010)); its README lists what the
+check does not cover.
 
 ## Pins (UM §2.4)
 
@@ -48,8 +47,10 @@ Write reply:    the request, byte for byte
 
 - Read and write replies: CONFIRMED (examples `01 03 00 10 00 01 85 CF` →
   `01 03 02 00 15 79 8B`, and `01 06 00 04 00 01 09 CB` echoed).
-- Error replies: ASSUMED. The manual has none. The driver decodes a standard Modbus
-  exception (`addr 0x83|0x86 code crcL crcH`) and otherwise times out.
+- Error replies: OBSERVED: none. A read of the write-only register `0x0020` gets no
+  reply; the driver times out, and the module answers the next request. The driver
+  still decodes a standard Modbus exception (`addr 0x83|0x86 code crcL crcH`) in case
+  other firmware sends one.
 - Broadcast (address 0): ASSUMED to get no reply, as in Modbus.
 
 ## Holding registers (UM §3.1.2)
@@ -65,7 +66,7 @@ Write reply:    the request, byte for byte
 | `0x0007` | Offset correction | raw value | read, write |
 | `0x0008` | Xtalk correction | raw value | read, write |
 | `0x0009` | I²C passthrough | 0 = UART (default), 1 = the MCU releases I²C | read, write, restart |
-| `0x0010` | Distance | mm | read |
+| `0x0010` | Distance | mm; `0xFFFF` = no valid measurement (observed, not in the manual) | read |
 | `0x0020` | Offset calibration | target distance in mm (50 mm recommended) | write |
 | `0x0021` | Xtalk calibration | target distance in mm | write |
 
@@ -77,7 +78,7 @@ manual says that the settings stay when the power is off (§4.1).
   precision". The driver follows the table: `RangeMode::HighPrecision` = 0,
   `RangeMode::LongDistance` = 1.
 - **Baud rate**: the driver writes 0 for 115200 ("others").
-- **Output period**: the unrequested frames are read replies of `0x0010`
+- **Output period**: OBSERVED. The unrequested frames are read replies of `0x0010`
   (`01 03 02 hi lo crc`), byte for byte. A reply to a read and an unrequested frame
   cannot be told apart. The driver discards pending input before each request.
 - **Address change**: ASSUMED. The manual does not say from which address the module

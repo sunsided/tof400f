@@ -58,7 +58,13 @@ pub fn read_byte() -> Option<u8> {
 pub fn print(args: fmt::Arguments<'_>) {
     let mut text = heapless::String::<256>::new();
     let _ = text.write_fmt(args);
-    let mut rest = text.as_bytes();
+    write(text.as_bytes());
+}
+
+/// Writes raw bytes to the terminal. Gives up after about 50 ms without progress, so a
+/// closed terminal does not stall the caller.
+pub fn write(bytes: &[u8]) {
+    let mut rest = bytes;
     let mut attempts = 0_u32;
 
     while !rest.is_empty() && attempts < 50_000 {
@@ -90,11 +96,15 @@ macro_rules! println {
 }
 
 /// Polls the USB device.
+///
+/// Before [`init`], the interrupt comes from the bootloader's USB setup. Nothing clears its
+/// flags then, so the handler masks it; `main` unmasks it again after [`init`].
 #[interrupt]
 fn USB() {
-    critical_section::with(|cs| {
-        if let Some((device, serial)) = USB.borrow_ref_mut(cs).as_mut() {
+    critical_section::with(|cs| match USB.borrow_ref_mut(cs).as_mut() {
+        Some((device, serial)) => {
             device.poll(&mut [serial]);
         }
+        None => cortex_m::peripheral::NVIC::mask(atsamd_hal::pac::Interrupt::USB),
     });
 }

@@ -2,7 +2,8 @@
 
 Firmware for the MKR WiFi 1010 (ATSAMD21G18A, Cortex-M0+) that runs the `tof400f-ng`
 drivers against a real TOF400F and prints one `PASS` / `FAIL` / `INFO` line per check on
-the USB serial port. Afterwards it prints the live distance twice a second.
+the USB serial port. Afterwards it streams distance frames (100 per second) for the
+viewer in [`examples/viewer`](../viewer): run `task viewer` in the repository root.
 
 ## Wiring
 
@@ -74,8 +75,8 @@ You need `llvm-objcopy` and `bossac`. The Arduino SAMD core installs `bossac`
   still measures it is long distance. The driver assumes `1` = long distance.
 - The unrequested output (`0x0005` = 200 ms): frames arrive, a distance read works
   while they arrive, and they stop after `0x0005` = 0.
-- A read of the write-only register `0x0020` gives a Modbus exception (the driver's
-  assumption; the manual says nothing), and the module still answers afterwards.
+- A read of the write-only register `0x0020` gets no reply (a timeout, not a Modbus
+  exception), and the module still answers afterwards.
 - The UART buffer lost no byte.
 
 **I²C passthrough** (optional: press `i` when asked):
