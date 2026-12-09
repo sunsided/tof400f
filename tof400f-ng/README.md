@@ -13,20 +13,28 @@ time-of-flight sensor. It drives both interfaces of the module, blocking and (fe
   bare VL53L1X boards.
 
 ```rust
-# use core::cell::RefCell;
-# use tof400f_sim::{FakeDelay, FakeSerial, Tof400fModel};
-use tof400f_ng::Tof400f;
-use tof400f_ng::commands::RangeMode;
+use embedded_hal::delay::DelayNs;
+use tof400f_ng::commands::{Distance, RangeMode};
+use tof400f_ng::serial::Error;
+use tof400f_ng::{Interface, Tof400f};
 
-# let model = RefCell::new(Tof400fModel::new());
-# model.borrow_mut().set_distance_mm(1234);
-# let (serial, delay) = (FakeSerial::new(&model), FakeDelay::new(&model));
-let mut sensor = Tof400f::new(serial, delay);
+/// Reads one distance in long-distance mode (up to 4 m).
+///
+/// `serial` is the UART of any HAL at 115200 8N1 that implements the `embedded-io`
+/// traits `Read`, `Write` and `ReadReady`.
+fn read_distance<S: Interface, D: DelayNs>(
+    serial: S,
+    delay: D,
+) -> Result<Option<u16>, Error<S::Error>> {
+    let mut sensor = Tof400f::new(serial, delay);
+    sensor.write(RangeMode::LongDistance)?;
 
-sensor.write(RangeMode::LongDistance)?;
-let distance = sensor.distance()?;
-assert_eq!(distance.millimeters(), Some(1234));
-# Ok::<(), tof400f_ng::serial::Error<core::convert::Infallible>>(())
+    // `Distance::Invalid` is the module's 0xFFFF: no valid measurement.
+    Ok(match sensor.distance()? {
+        Distance::Millimeters(millimeters) => Some(millimeters),
+        Distance::Invalid => None,
+    })
+}
 ```
 
 ## Why "-ng"
