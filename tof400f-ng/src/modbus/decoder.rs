@@ -133,7 +133,8 @@ impl Decoder {
 
     /// Returns the one-register read reply in the last 7 bytes, if they hold one.
     fn read(&self) -> Option<Frame> {
-        let [_, ref frame @ ..] = self.window;
+        // `last_chunk`, not a `ref frame @ ..` pattern: Kani's codegen crashes on the latter.
+        let frame = self.window.last_chunk::<7>()?;
         let [address, function, count, value_hi, value_lo, ..] = *frame;
         let valid = self.filled >= 7
             && function == Function::ReadHoldingRegisters.code()
@@ -148,7 +149,7 @@ impl Decoder {
 
     /// Returns the exception response in the last 5 bytes, if they hold one.
     fn exception(&self) -> Option<Frame> {
-        let [_, _, _, ref frame @ ..] = self.window;
+        let frame = self.window.last_chunk::<5>()?;
         let [address, function, code, ..] = *frame;
         let failed = Function::from_code(function & !EXCEPTION_BIT)
             .filter(|_| function & EXCEPTION_BIT != 0)?;

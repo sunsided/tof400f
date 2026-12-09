@@ -17,7 +17,10 @@ fuzz_target!(|data: &[u8]| {
                 Frame::Written { .. } => 8,
                 Frame::Exception { .. } => 5,
             };
-            assert!(tail.len() >= len, "frame longer than the bytes since the last one");
+            assert!(
+                tail.len() >= len,
+                "frame longer than the bytes since the last one"
+            );
             assert_eq!(crc16(&tail[tail.len() - len..]), 0, "frame CRC");
             tail.clear();
         }

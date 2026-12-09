@@ -3,7 +3,7 @@
 Firmware for the MKR WiFi 1010 (ATSAMD21G18A, Cortex-M0+) that runs the `tof400f-ng`
 drivers against a real TOF400F and prints one `PASS` / `FAIL` / `INFO` line per check on
 the USB serial port. Afterwards it streams distance frames (100 per second) for the
-viewer in [`examples/viewer`](../viewer): run `task viewer` in the repository root.
+viewer in [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer): run `task viewer` in the repository root.
 
 ## Wiring
 
