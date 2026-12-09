@@ -17,6 +17,19 @@ flowchart LR
     host -. "I²C after register 0x0009 = 1" .-> sensor
 ```
 
+## Viewer
+
+![The viewer: a hand moves from 0.8 m to 7 cm and back; the readings step every 200 ms in long distance mode](https://github.com/sunsided/tof400f/blob/main/docs/viewer.png?raw=true)
+
+[`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer) is an
+egui app that shows the readings that the
+[MKR WiFi 1010 firmware](https://github.com/sunsided/tof400f/tree/main/examples/arduino-mkr1010)
+streams over USB: the distance, a 0–4 m gauge, the statistics of the plot window, and the
+link counters. Flash the board with `task mkr:flash`, then run `task viewer`. The steps
+in the plot are the module's measurement period: 200 ms in long distance mode.
+
+## Naming
+
 The name has the `-ng` suffix because four VL53L1X crates already exist. The
 [`tof400f-ng` README](https://github.com/sunsided/tof400f/tree/main/tof400f-ng) compares
 them, and lists the defects of `vl53l1x-uld` that this port fixes.
