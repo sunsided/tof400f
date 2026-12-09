@@ -2,33 +2,87 @@
 version: '3'
 
 vars:
-  ELF: target/thumbv6m-none-eabi/release/tof400f-arduino-mkr1010
+  RELEASE: target/thumbv6m-none-eabi/release
   BIN: target/tof400f-check.bin
+  BLINK_BIN: target/blink.bin
   # The Arduino IDE installs bossac here; override with BOSSAC=/path/to/bossac.
   BOSSAC:
     sh: command -v bossac || ls -1 ~/.arduino15/packages/arduino/tools/bossac/*/bossac 2>/dev/null | tail -n 1
-  PORT: '{{.PORT | default "ttyACM0"}}'
+  # udev names the ports by USB descriptor, so these work whatever ttyACM number they get.
+  BOOTLOADER_GLOB: /dev/serial/by-id/usb-Arduino*
+  FIRMWARE_GLOB: /dev/serial/by-id/usb-tof400f-ng_TOF400F_check*
+  # Seconds to wait for a port to show up.
+  WAIT: '{{.WAIT | default "60"}}'
 
 tasks:
   build:
-    desc: Build the firmware and convert it to a raw binary
+    desc: Build the check firmware and the blink test as raw binaries
     cmds:
       - cargo build --release
-      - llvm-objcopy -O binary {{.ELF}} {{.BIN}}
-    sources: [src/**/*.rs, Cargo.toml, memory.x, ../../tof400f-ng/src/**/*.rs]
-    generates: ['{{.BIN}}']
+      - llvm-objcopy -O binary {{.RELEASE}}/tof400f-arduino-mkr1010 {{.BIN}}
+      - llvm-objcopy -O binary {{.RELEASE}}/blink {{.BLINK_BIN}}
+    sources:
+      - src/**/*.rs
+      - Cargo.toml
+      - memory.x
+      - ../../tof400f-ng/src/**/*.rs
+      - ../../tof400f-commands/src/**/*.rs
+      - ../tof400f-wire/src/**/*.rs
+    generates: ['{{.BIN}}', '{{.BLINK_BIN}}']
+
+  lint:
+    desc: Run clippy (pedantic) on the firmware
+    cmds:
+      - cargo fmt --check
+      - cargo clippy --release --bins -- -W clippy::pedantic -D warnings
 
   flash:
-    desc: "Flash through the Arduino bootloader (double-tap RESET first). PORT=ttyACM0"
+    desc: "Build and flash the check firmware: start it, then double-tap RESET"
     deps: [build]
+    cmds:
+      - task: _flash
+        vars: {IMAGE: '{{.BIN}}'}
+      - task: _wait-for-firmware
+
+  flash:blink:
+    desc: "Flash the boot test (D6 blinks at 2 Hz): start it, then double-tap RESET"
+    deps: [build]
+    cmds:
+      - task: _flash
+        vars: {IMAGE: '{{.BLINK_BIN}}'}
+
+  monitor:
+    desc: Open the check's USB console (waits for the port)
+    deps: [_wait-for-firmware]
+    interactive: true
+    cmds:
+      - tio {{.FIRMWARE_GLOB}} || screen $(ls {{.FIRMWARE_GLOB}} | head -n 1) 115200
+
+  _flash:
+    internal: true
     preconditions:
       - sh: test -x "{{.BOSSAC}}"
         msg: "bossac not found - install the Arduino SAMD core (arduino-cli core install arduino:samd) or set BOSSAC"
     cmds:
-      - '"{{.BOSSAC}}" -i -d --port={{.PORT}} -U true -i -e -w -v {{.BIN}} -R'
+      - echo "Double-tap RESET on the MKR now (waiting {{.WAIT}} s for the bootloader)."
+      - |
+        n=0
+        until ls {{.BOOTLOADER_GLOB}} >/dev/null 2>&1; do
+          n=$((n + 1)); [ "$n" -gt $(({{.WAIT}} * 4)) ] && { echo "no bootloader port"; exit 1; }
+          sleep 0.25
+        done
+        sleep 0.5
+        port=$(basename "$(readlink -f $(ls {{.BOOTLOADER_GLOB}} | head -n 1))")
+        echo "Bootloader on $port."
+        "{{.BOSSAC}}" -i -d --port="$port" -U true -i -e -w -v {{.IMAGE}} -R
 
-  monitor:
-    desc: "Open the USB console. PORT=ttyACM0"
+  _wait-for-firmware:
+    internal: true
     cmds:
-      - tio /dev/{{.PORT}} || screen /dev/{{.PORT}} 115200
-    interactive: true
+      - |
+        n=0
+        until ls {{.FIRMWARE_GLOB}} >/dev/null 2>&1; do
+          n=$((n + 1)); [ "$n" -gt $(({{.WAIT}} * 4)) ] && { echo "the firmware did not show up on USB"; exit 1; }
+          sleep 0.25
+        done
+        echo "Firmware on $(readlink -f $(ls {{.FIRMWARE_GLOB}} | head -n 1))."

@@ -1,9 +1,63 @@
 # TOF400F hardware check on an Arduino MKR WiFi 1010
 
-Firmware for the MKR WiFi 1010 (ATSAMD21G18A, Cortex-M0+) that runs the `tof400f-ng`
-drivers against a real TOF400F and prints one `PASS` / `FAIL` / `INFO` line per check on
-the USB serial port. Afterwards it streams distance frames (100 per second) for the
-viewer in [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer): run `task viewer` in the repository root.
+Firmware for the MKR WiFi 1010 (ATSAMD21G18A, Cortex-M0+, 48 MHz) that runs the
+`tof400f-ng` drivers against a real TOF400F. It prints one `PASS` / `FAIL` / `INFO` line
+per check on the USB serial port. Then it streams distance frames, 100 per second, for
+the viewer in [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer).
+
+## Quick start
+
+You need [`task`](https://taskfile.dev), `llvm-objcopy` (`rustup component add
+llvm-tools` puts a copy in the toolchain; a system LLVM also works) and `bossac`. The
+Arduino SAMD core installs `bossac` (`arduino-cli core install arduino:samd`); set
+`BOSSAC=/path/to/bossac` if the Taskfile does not find it.
+
+1. Wire the module (see [Wiring](#wiring)) and connect the MKR over USB.
+2. Run `task flash` (or `task mkr:flash` from the repository root).
+3. When it asks, double-tap RESET. The task waits for the bootloader, flashes, and waits
+   for the firmware's USB port.
+4. Run `task viewer` in the repository root and click Connect. Or run `task monitor`
+   and press Enter to see the check report as text.
+
+| Task               | What it does                                                          |
+|--------------------|-----------------------------------------------------------------------|
+| `task build`       | Builds both images: `target/tof400f-check.bin` and `target/blink.bin` |
+| `task flash`       | Builds, waits for the bootloader, flashes the check firmware          |
+| `task flash:blink` | Flashes the boot test: D6 blinks at 2 Hz, nothing else                |
+| `task monitor`     | Opens the console with `tio` (or `screen`)                            |
+| `task lint`        | `cargo fmt --check` and pedantic clippy                               |
+
+`WAIT=120 task flash` waits longer than the default 60 s for a port. Without `task`:
+
+```sh
+cargo build --release
+llvm-objcopy -O binary target/thumbv6m-none-eabi/release/tof400f-arduino-mkr1010 target/tof400f-check.bin
+# Double-tap RESET, then:
+bossac -i -d --port=ttyACM0 -U true -i -e -w -v target/tof400f-check.bin -R
+```
+
+## What is where
+
+| File                | Contents                                                                   |
+|---------------------|----------------------------------------------------------------------------|
+| `src/main.rs`       | Start-up, the UART and I²C checks, and the frame stream                    |
+| `src/console.rs`    | The USB CDC serial port (`usb-device` + `usbd-serial`), run from the USB interrupt |
+| `src/uart.rs`       | An interrupt-driven, buffered UART on SERCOM5 that the Modbus driver uses   |
+| `src/bin/blink.rs`  | A boot test without clock or USB setup                                      |
+| `memory.x`          | Flash from `0x2000`: the bootloader keeps the first 8 KiB                   |
+| `../tof400f-wire`   | The frame format shared with the viewer: `COBS(postcard(Frame) ‖ CRC-16) 00` |
+
+The firmware identifies on USB as `16c0:27dd`, "TOF400F check" by "tof400f-ng". udev
+links it as `/dev/serial/by-id/usb-tof400f-ng_TOF400F_check_0001-if00`.
+
+The LED on D6 (orange, next to the USB connector):
+
+| LED                     | Meaning                                                    |
+|-------------------------|------------------------------------------------------------|
+| Fades in and out        | The bootloader runs (after a double-tap of RESET)          |
+| Blinks at 2 Hz          | The firmware runs and waits for a terminal to open the port |
+| On                      | A terminal is connected; the check or the stream runs      |
+| Off                     | The firmware did not start: flash `task flash:blink` to test the boot |
 
 ## Wiring
 
@@ -48,20 +102,49 @@ flowchart LR
     tx --- d13
 ```
 
-## Build and flash
+## Gotchas
 
-You need `llvm-objcopy` and `bossac`. The Arduino SAMD core installs `bossac`
-(`arduino-cli core install arduino:samd`).
+**Board and bootloader**
 
-1. Run `task build`, or run `cargo build --release` and then `llvm-objcopy -O binary target/thumbv6m-none-eabi/release/tof400f-arduino-mkr1010 target/tof400f-check.bin`.
-2. Double-tap RESET on the MKR. The LED fades in and out, and the bootloader shows up as
-   `/dev/ttyACM0`. This firmware has no Arduino "1200 baud touch", so you must double-tap
-   before each flash.
-3. Run `task flash`, or `PORT=ttyACM1 task flash` for another port. Without `task`, run:
-   `bossac -i -d --port=ttyACM0 -U true -i -e -w -v target/tof400f-check.bin -R`.
-   The bootloader keeps its 8 KiB; the firmware links at `0x2000`.
-4. Open the console with `task monitor`, or with `tio /dev/ttyACM0` (any baud rate
-   works on USB). Press Enter to start the checks.
+- **Double-tap RESET before each flash.** The firmware has no Arduino "1200 baud touch",
+  so `bossac` cannot reset it into the bootloader. A single RESET restarts the firmware.
+- **The bootloader starts the firmware without a reset.** It leaves SysTick (with its
+  interrupt) and the USB peripheral running. The firmware disables SysTick, masks the
+  stale USB interrupt and detaches from the bus before it sets up its own clocks
+  (`undo_bootloader`). Without that, the first SysTick goes to the default handler and the
+  board hangs.
+- **Do not reset the USB peripheral (`CTRLA.SWRST`) at start-up.** Its clock is not
+  running yet, and the sync wait never ends. `UsbBus` resets it later.
+- **Unmask the USB interrupt as soon as the bus is attached.** The host starts to
+  enumerate at once and gives up on a device that does not answer. A delay of a few
+  seconds there (an earlier version blinked start-up stages) makes enumeration take
+  10 s or fail.
+- **The port only works with DTR set.** The firmware waits until a terminal sets DTR.
+  `tio`, `screen` and the viewer do that; some serial libraries do not by default.
+- **Power the module from `VCC` (3.3 V), and run without a battery.** The firmware does
+  not configure the charger IC.
+
+**The module**
+
+- **Loose wires look like a dead module.** Every request ends in `Err(Timeout)`, and on
+  I²C the address gets a `Nack`. Check the wires before anything else.
+- **`0xFFFF` (65535) is no valid measurement**, for example with a target closer than
+  about 4 cm or moving into view. The driver gives `Distance::Invalid`, the stream sends
+  `Reading::Invalid`, and the viewer counts it as "no target".
+- **The minimum distance is about 4 cm to 5 cm.** That is the VL53L1X; the cover glass
+  and the stored offset (−27 mm on the tested module) move it a little.
+- **The module sets the measurement rate, not the poll rate.** Over the UART a new value
+  comes every 200 ms in long-distance mode (up to 4 m) and every 30 ms in
+  high-precision mode (up to 1.3 m). The firmware polls every 10 ms, so it sends the same
+  value several times. Faster ranging needs I²C passthrough and the `Vl53l1x` driver.
+- **A read of a write-only register gets no reply**, not a Modbus exception. The driver
+  times out, and the module answers the next request.
+- **Unrequested output frames look exactly like read replies of `0x0010`.** With a
+  non-zero output period (`0x0005`), a read of another register can get a distance frame
+  instead. Turn the output off before you read settings.
+- **The offset correction (`0x0007`) is signed.** `0xFFE5` is −27, not 65509.
+- **SDA and SCL are swapped in the vendor's pin table descriptions.** The pin names are
+  right.
 
 ## What it checks
 
@@ -81,12 +164,10 @@ You need `llvm-objcopy` and `bossac`. The Arduino SAMD core installs `bossac`
 
 **I²C passthrough** (optional: press `i` when asked):
 
-> **Warning:** this writes `0x0009 = 1` to the module's flash and restarts the module. The
-> manual does not say whether the UART still answers in I²C mode. The check switches back
-> over the UART (`0x0009 = 0`, restart) and reports whether that worked. If the UART does
-> not answer in I²C mode, the module may stay in I²C mode. Then the `Vl53l1x` driver
-> still works, but there is no documented way back to the UART. Skip this check if you
-> need the module in UART mode.
+> **Note:** this writes `0x0009 = 1` to the module's flash and restarts the module, then
+> writes `0x0009 = 0` and restarts it again. On the tested module the UART still answers
+> in I²C mode, so the way back works. If the check is interrupted between the two
+> writes, the module stays in I²C mode: run the check again to switch it back.
 
 - The VL53L1X boots, answers with model ID `0xEACC`, takes the ULD init and ranges.
 - Ten measurements with status, distance, signal and ambient rates.
