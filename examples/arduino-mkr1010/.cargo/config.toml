@@ -1,0 +1,6 @@
+# The MKR WiFi 1010 has an ATSAMD21G18A, a Cortex-M0+.
+[build]
+target = "thumbv6m-none-eabi"
+
+[target.thumbv6m-none-eabi]
+rustflags = ["-C", "link-arg=--nmagic", "-C", "link-arg=-Tlink.x"]

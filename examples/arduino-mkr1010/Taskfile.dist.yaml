@@ -1,0 +1,34 @@
+# https://taskfile.dev
+version: '3'
+
+vars:
+  ELF: target/thumbv6m-none-eabi/release/tof400f-arduino-mkr1010
+  BIN: target/tof400f-check.bin
+  # The Arduino IDE installs bossac here; override with BOSSAC=/path/to/bossac.
+  BOSSAC:
+    sh: command -v bossac || ls -1 ~/.arduino15/packages/arduino/tools/bossac/*/bossac 2>/dev/null | tail -n 1
+  PORT: '{{.PORT | default "ttyACM0"}}'
+
+tasks:
+  build:
+    desc: Build the firmware and convert it to a raw binary
+    cmds:
+      - cargo build --release
+      - llvm-objcopy -O binary {{.ELF}} {{.BIN}}
+    sources: [src/**/*.rs, Cargo.toml, memory.x, ../../tof400f-ng/src/**/*.rs]
+    generates: ['{{.BIN}}']
+
+  flash:
+    desc: "Flash through the Arduino bootloader (double-tap RESET first). PORT=ttyACM0"
+    deps: [build]
+    preconditions:
+      - sh: test -x "{{.BOSSAC}}"
+        msg: "bossac not found - install the Arduino SAMD core (arduino-cli core install arduino:samd) or set BOSSAC"
+    cmds:
+      - '"{{.BOSSAC}}" -i -d --port={{.PORT}} -U true -i -e -w -v {{.BIN}} -R'
+
+  monitor:
+    desc: "Open the USB console. PORT=ttyACM0"
+    cmds:
+      - tio /dev/{{.PORT}} || screen /dev/{{.PORT}} 115200
+    interactive: true
