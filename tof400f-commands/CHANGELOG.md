@@ -1,0 +1,11 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- One type per holding register of the TOF400F Modbus map, with the documented values.
+- `Read<R>` and `Write<R>` commands on `hardware-commands`.

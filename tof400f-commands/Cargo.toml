@@ -1,0 +1,29 @@
+[package]
+name = "tof400f-commands"
+description = "Typed Modbus RTU register commands of the TOF400F VL53L1X laser ranging module"
+categories = ["embedded", "hardware-support", "no-std"]
+keywords = ["tof400f", "vl53l1x", "modbus", "commands", "no-std"]
+readme = "README.md"
+version = "0.1.0"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+defmt = ["dep:defmt"]
+
+[dependencies]
+defmt = { workspace = true, optional = true }
+hardware-commands.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
