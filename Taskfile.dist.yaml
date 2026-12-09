@@ -148,11 +148,14 @@ tasks:
       - "! grep -rnE --include='*.rs' --exclude-dir=target --exclude-dir=.git '^[[:space:]]*//+[[:space:]]*[-=*#~_/]{4,}' ."
 
   lint:readme:
-    desc: Fail on relative links or images in README files (crates.io needs absolute URLs)
+    desc: Fail on relative links or images in the crates' README files (crates.io needs absolute URLs)
     cmds:
       # `if` instead of `! a | b`: Task's shell does not negate pipelines like bash does.
+      # The root README is not published, and only a relative path shows an image of a
+      # private repository.
       - |
         if grep -rnoE --include='README.md' --exclude-dir=target --exclude-dir=.git '(\]\(|src=")[^)"]*' . \
+          | grep -v '^\./README\.md:' \
           | grep -vE ':(\]\(|src=")(https?://|#|mailto:)'; then
           echo "use absolute URLs for these links"
           exit 1

@@ -19,7 +19,7 @@ flowchart LR
 
 ## Viewer
 
-![The viewer at 212 frames per second without loss: a target moves between 0.2 m and 1 m; the readings step every 200 ms in long distance mode](https://github.com/sunsided/tof400f/blob/main/docs/viewer.png?raw=true)
+![The viewer at 212 frames per second without loss: a target moves between 0.2 m and 1 m; the readings step every 200 ms in long distance mode](docs/viewer.png)
 
 [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer) is an
 egui app that shows the readings that the
