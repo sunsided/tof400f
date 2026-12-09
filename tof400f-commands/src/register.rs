@@ -404,11 +404,39 @@ flag_register!(
 );
 
 /// `0x0010`: the last measured distance. Read only.
-#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+///
+/// The module reports `0xFFFF` when it has no valid measurement, for example when a target
+/// is too close or moves into view. Seen on a module; the manual does not document it.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct Distance {
-    /// The distance in millimeters.
-    pub millimeters: u16,
+pub enum Distance {
+    /// A valid measurement, in millimeters.
+    Millimeters(u16),
+    /// No valid measurement (`0xFFFF`).
+    Invalid,
+}
+
+impl Distance {
+    /// The word the module reports for [`Distance::Invalid`].
+    pub const INVALID_WORD: u16 = 0xFFFF;
+
+    /// Returns the distance in millimeters, or `None` for [`Distance::Invalid`].
+    #[must_use]
+    pub const fn millimeters(self) -> Option<u16> {
+        match self {
+            Self::Millimeters(millimeters) => Some(millimeters),
+            Self::Invalid => None,
+        }
+    }
+
+    /// Decodes a word of register `0x0010`.
+    #[must_use]
+    pub const fn from_word(word: u16) -> Self {
+        match word {
+            Self::INVALID_WORD => Self::Invalid,
+            millimeters => Self::Millimeters(millimeters),
+        }
+    }
 }
 
 register!(Distance, 0x0010);
@@ -418,9 +446,7 @@ impl TryFromBits<u16> for Distance {
 
     #[inline]
     fn try_from_bits_ref(value: &u16) -> Result<Self, ValueError> {
-        Ok(Self {
-            millimeters: *value,
-        })
+        Ok(Self::from_word(*value))
     }
 }
 

@@ -29,7 +29,7 @@
 //!
 //! sensor.write(RangeMode::LongDistance)?;
 //! let distance = sensor.distance()?;
-//! assert_eq!(distance.millimeters, 1234);
+//! assert_eq!(distance.millimeters(), Some(1234));
 //! # Ok::<(), tof400f_ng::serial::Error<core::convert::Infallible>>(())
 //! ```
 //!

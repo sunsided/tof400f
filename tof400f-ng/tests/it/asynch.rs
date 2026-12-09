@@ -19,7 +19,7 @@ fn async_serial_round_trip() {
     let distance = block_on(sensor.distance()).unwrap();
 
     assert_eq!(model.borrow().register(0x0004), Some(1), "mode");
-    assert_eq!(distance, Distance { millimeters: 640 }, "distance");
+    assert_eq!(distance, Distance::Millimeters(640), "distance");
 }
 
 /// Test: the async I²C driver initializes the sensor and measures.

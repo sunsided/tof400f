@@ -72,8 +72,18 @@ fn requests_match_the_manual() {
 fn distance_decodes() {
     assert_eq!(
         Read::<Distance>::decode(&0x0015),
-        Ok(Distance { millimeters: 21 }),
+        Ok(Distance::Millimeters(21)),
         "21 mm"
+    );
+}
+
+/// Test: `0xFFFF` is no measurement, not 65535 mm.
+#[test]
+fn invalid_distance_decodes() {
+    assert_eq!(
+        Read::<Distance>::decode(&0xFFFF),
+        Ok(Distance::Invalid),
+        "0xFFFF"
     );
 }
 

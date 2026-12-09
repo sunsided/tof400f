@@ -26,7 +26,7 @@ fn reads_the_distance() {
 
     let distance = sensor(&model).distance().unwrap();
 
-    assert_eq!(distance, Distance { millimeters: 812 }, "distance");
+    assert_eq!(distance, Distance::Millimeters(812), "distance");
     assert_eq!(model.borrow().requests(), [(0x03, 0x0010)], "one read");
 }
 
@@ -124,11 +124,7 @@ fn skips_noise_and_other_slaves() {
         .inject(&[0x00, 0xFF, 0x01, 0x03, 0x02, 0x12, 0x34, 0x00, 0x00]);
     let mut sensor = sensor(&model);
 
-    assert_eq!(
-        sensor.distance(),
-        Ok(Distance { millimeters: 42 }),
-        "distance"
-    );
+    assert_eq!(sensor.distance(), Ok(Distance::Millimeters(42)), "distance");
 }
 
 /// Test: the unrequested output arrives without a request.
@@ -144,8 +140,8 @@ fn receives_the_unrequested_output() {
     sensor.write(OutputPeriod::OFF).unwrap();
 
     assert_eq!(
-        (first.millimeters, second.millimeters),
-        (321, 321),
+        (first, second),
+        (Distance::Millimeters(321), Distance::Millimeters(321)),
         "outputs"
     );
     assert_eq!(model.borrow().requests().len(), 2, "no read requests");

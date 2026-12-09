@@ -27,7 +27,7 @@
 //! // `01 03 00 10 00 01 85 CF` reads one register at 0x0010; `00 15` in the reply is 21 mm.
 //! assert_eq!(Read::<Distance>::OPCODE.register, 0x0010);
 //! assert_eq!(Read::<Distance>::new().to_bits(), [0x00, 0x01]);
-//! assert_eq!(Read::<Distance>::decode(&0x0015), Ok(Distance { millimeters: 21 }));
+//! assert_eq!(Read::<Distance>::decode(&0x0015), Ok(Distance::Millimeters(21)));
 //! ```
 
 #![deny(missing_docs)]

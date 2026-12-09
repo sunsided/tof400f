@@ -311,7 +311,7 @@ macro_rules! define_serial_driver {
                 let expect = Expect::Read { address: self.address.get() };
                 let value = self.await_response(expect)$($await)*?;
 
-                Ok(Distance { millimeters: value })
+                Ok(Distance::from_word(value))
             }
 
             /// Reads the register `R`.
