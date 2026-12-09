@@ -1,0 +1,15 @@
+version = 1
+
+# Default: everything under the project license expression.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Markus Mayer <widemeadows@gmail.com>"
+SPDX-License-Identifier = "EUPL-1.2 OR MIT OR Apache-2.0"
+
+# The VL53L1X register map, default configuration and sequences port ST's ULD (STSW-IMG009).
+[[annotations]]
+path = ["tof400f-ng/src/vl53l1x.rs", "tof400f-ng/src/vl53l1x/**"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Markus Mayer <widemeadows@gmail.com>", "2018 STMicroelectronics"]
+SPDX-License-Identifier = "(EUPL-1.2 OR MIT OR Apache-2.0) AND BSD-3-Clause"

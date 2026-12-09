@@ -1,0 +1,19 @@
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md
+[files]
+extend-exclude = [
+  "examples/**/target/**",
+  "*.lock",
+  "LICENSES/**",
+  "LICENSE-*",
+]
+
+[default.extend-words]
+# Project-specific words typos flags wrongly. Keep each entry justified.
+# `tio`: the serial terminal program the example README suggests.
+tio = "tio"
+# `TIO`: part of the ST register name `GPIO__TIO_HV_STATUS`.
+TIO = "TIO"
+# `BA`: in SAM-BA, the Atmel/Microchip bootloader name.
+BA = "BA"
+
+[default.extend-identifiers]
