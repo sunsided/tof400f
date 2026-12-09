@@ -376,14 +376,36 @@ flag_register!(
     0x0006
 );
 
-word_register!(
-    /// `0x0007`: the stored offset correction.
-    ///
-    /// The vendor manual gives no unit or format. The word goes to the VL53L1X as the
-    /// module firmware sees fit.
-    OffsetCorrection,
-    0x0007
-);
+/// `0x0007`: the stored offset correction, a signed word.
+///
+/// The vendor manual gives no unit or format. A calibrated module read `0xFFE5`, −27;
+/// the unit is probably millimeters, as for the VL53L1X offset.
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct OffsetCorrection(pub i16);
+
+register!(OffsetCorrection, 0x0007);
+
+impl ToBits for OffsetCorrection {
+    type Target = u16;
+
+    #[inline]
+    fn to_bits(&self) -> u16 {
+        u16::from_be_bytes(self.0.to_be_bytes())
+    }
+}
+
+impl TryFromBits<u16> for OffsetCorrection {
+    type Error = ValueError;
+
+    #[inline]
+    fn try_from_bits_ref(value: &u16) -> Result<Self, ValueError> {
+        Ok(Self(i16::from_be_bytes(value.to_be_bytes())))
+    }
+}
+
+impl Readable for OffsetCorrection {}
+impl Writable for OffsetCorrection {}
 
 word_register!(
     /// `0x0008`: the stored crosstalk correction.

@@ -2,8 +2,8 @@
 
 use tof400f_commands::prelude::*;
 use tof400f_commands::{
-    BaudRate, Distance, Function, I2cPassthrough, OutputPeriod, RangeMode, Read, Request,
-    SlaveAddress, Special, ValueError, Write,
+    BaudRate, Distance, Function, I2cPassthrough, OffsetCorrection, OutputPeriod, RangeMode, Read,
+    Request, SlaveAddress, Special, ValueError, Write,
 };
 
 /// Returns the function, register and parameter bytes of a request frame body.
@@ -145,4 +145,19 @@ fn exception_codes() {
         "known"
     );
     assert_eq!(Function::from_code(0x10), None, "unknown");
+}
+
+/// Test: the offset correction is signed; a module read `0xFFE5`, which is −27.
+#[test]
+fn offset_correction_is_signed() {
+    assert_eq!(
+        Read::<OffsetCorrection>::decode(&0xFFE5),
+        Ok(OffsetCorrection(-27)),
+        "read"
+    );
+    assert_eq!(
+        Write(OffsetCorrection(-27)).to_bits(),
+        [0xFF, 0xE5],
+        "write"
+    );
 }
