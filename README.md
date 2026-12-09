@@ -19,14 +19,15 @@ flowchart LR
 
 ## Viewer
 
-![The viewer: a hand moves from 0.8 m to 7 cm and back; the readings step every 200 ms in long distance mode](https://github.com/sunsided/tof400f/blob/main/docs/viewer.png?raw=true)
+![The viewer at 212 frames per second without loss: a target moves between 0.2 m and 1 m; the readings step every 200 ms in long distance mode](https://github.com/sunsided/tof400f/blob/main/docs/viewer.png?raw=true)
 
 [`examples/viewer`](https://github.com/sunsided/tof400f/tree/main/examples/viewer) is an
 egui app that shows the readings that the
 [MKR WiFi 1010 firmware](https://github.com/sunsided/tof400f/tree/main/examples/arduino-mkr1010)
-streams over USB: the distance, a 0–4 m gauge, the statistics of the plot window, and the
-link counters. Flash the board with `task mkr:flash`, then run `task viewer`. The steps
-in the plot are the module's measurement period: 200 ms in long distance mode.
+streams over USB: the distance, a 0–4 m gauge, the statistics of the plot window, the
+link counters and the check report. Flash the board with `task mkr:flash`, then run
+`task viewer`. The firmware reads the module about 210 times per second; the steps in the
+plot are the module's measurement period, 200 ms in long distance mode.
 
 ## Naming
 
