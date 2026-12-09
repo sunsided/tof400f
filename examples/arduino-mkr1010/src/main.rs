@@ -4,16 +4,19 @@
 //! claims of the drivers against the module and prints one line per check:
 //!
 //! 1. UART / Modbus RTU: ping, every register, distance, range modes, the unrequested
-//!    output, the exception of a write-only register.
+//!    output, the missing reply to a read of a write-only register.
 //! 2. Optional, after a key press: I²C passthrough. The module hands its I²C pins to the
 //!    VL53L1X; the `Vl53l1x` driver initializes and reads it; the module gets the pins
 //!    back.
+//! 3. Optional, after a key press: offset calibration against a target at a known
+//!    distance (see [`calibrate`]).
 //!
-//! Afterwards it prints the distance twice a second. See README.md for the wiring.
+//! Afterwards it streams distance frames for the viewer. See README.md for the wiring.
 
 #![no_std]
 #![no_main]
 
+mod calibrate;
 mod console;
 mod uart;
 
@@ -148,12 +151,17 @@ fn main() -> ! {
 
     println!();
     println!("Press 'i' to check I2C passthrough (writes register 0x0009 to flash and");
-    println!("restarts the module twice, see README.md), any other key to skip.");
+    println!("restarts the module twice, see README.md), 'c' to calibrate the offset,");
+    println!("any other key to skip.");
 
-    if wait_key() == b'i' {
-        let (serial, delay) = module.release();
-        let (serial, delay) = check_i2c(serial, delay, start_i2c, &mut report);
-        module = Tof400f::new(serial, delay);
+    match wait_key() {
+        b'i' => {
+            let (serial, delay) = module.release();
+            let (serial, delay) = check_i2c(serial, delay, start_i2c, &mut report);
+            module = Tof400f::new(serial, delay);
+        }
+        b'c' => calibrate::run(&mut module, &mut report),
+        _ => {}
     }
 
     println!();

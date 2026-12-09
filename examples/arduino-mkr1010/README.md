@@ -131,8 +131,15 @@ flowchart LR
 - **`0xFFFF` (65535) is no valid measurement**, for example with a target closer than
   about 4 cm or moving into view. The driver gives `Distance::Invalid`, the stream sends
   `Reading::Invalid`, and the viewer counts it as "no target".
-- **The minimum distance is about 4 cm to 5 cm.** That is the VL53L1X; the cover glass
-  and the stored offset (−27 mm on the tested module) move it a little.
+- **The minimum distance is 4 cm.** That is the VL53L1X specification. Below it the
+  readings are short and not linear; after calibration at 100 mm the tested module read
+  40 → 34, 30 → 21, 20 → 7 and 10 → 1 mm, and 24 mm at 5 mm. No single offset fixes
+  that: calibrate at 100 mm or more.
+- **The factory offset can be wrong.** The tested module stored −27 mm and read 32 mm
+  short; the calibration step (`c`) measured +5 mm.
+- **The sensor sees a cone of about 27°**, 5 cm wide at 10 cm and 24 cm wide at 50 cm.
+  A table, a cable or a hand in the cone that is nearer than the target wins: the
+  reading then stays at that object's distance. Keep the cone clear.
 - **The module sets the measurement rate, not the poll rate.** Over the UART a new value
   comes every 200 ms in long-distance mode (up to 4 m) and every 30 ms in
   high-precision mode (up to 1.3 m). The firmware polls every 10 ms, so it sends the same
@@ -173,6 +180,20 @@ flowchart LR
 - Ten measurements with status, distance, signal and ambient rates.
 - A negative offset (−7 mm) round-trips; `vl53l1x-uld` loses the sign here.
 - The module comes back on the UART after `0x0009 = 0` and a restart.
+
+**Offset calibration** (optional: press `c` instead of `i`):
+
+1. Put a flat, light target square to the sensor and type its distance in mm (Enter
+   alone: 100 mm). ST calibrates at 100 mm to 140 mm; very close targets are less
+   linear.
+2. The firmware takes the mean of 16 readings and proposes `new offset = old offset +
+   (target − mean)`. Press `y` to write it to the module's flash (`0x0007`, with
+   `0x0006 = 1`); any other key leaves the module unchanged.
+3. It restarts the module and measures again. If the error is more than 5 mm, it writes
+   the old offset back.
+
+It does not use the module's own calibration command (`0x0020`): the manual gives no
+unit for its target distance (mm in the register table, cm in the PC tool).
 
 **Not checked** (each one changes a stored setting, and a wrong assumption can cut off
 the UART link): the address change (`0x0002`) and which address echoes it, broadcast
