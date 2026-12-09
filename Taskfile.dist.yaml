@@ -7,6 +7,11 @@ includes:
     taskfile: fuzz/Taskfile.dist.yaml
     dir: fuzz
     optional: true
+  # The MKR WiFi 1010 hardware check: `task mkr:build`, `task mkr:flash`.
+  mkr:
+    taskfile: examples/arduino-mkr1010/Taskfile.dist.yaml
+    dir: examples/arduino-mkr1010
+    optional: true
 
 vars:
   # Prefer cargo-nextest when installed; fall back to cargo test.
@@ -34,6 +39,20 @@ tasks:
     cmds:
       - cargo build --workspace --all-targets --all-features {{.CLI_ARGS}}
       - task: fuzz:build
+
+  viewer:
+    desc: Run the egui viewer for the readings the MKR firmware streams
+    dir: examples/viewer
+    cmds:
+      - cargo run --release {{.CLI_ARGS}}
+
+  viewer:check:
+    desc: Lint and test the viewer and its wire format
+    cmds:
+      - cargo clippy --manifest-path examples/tof400f-wire/Cargo.toml --all-targets -- -D warnings
+      - cargo test --manifest-path examples/tof400f-wire/Cargo.toml
+      - cargo clippy --manifest-path examples/viewer/Cargo.toml --all-targets -- -D warnings
+      - cargo test --manifest-path examples/viewer/Cargo.toml
 
   build:embedded:
     desc: Build the no_std crates for the embedded targets used in CI
