@@ -20,7 +20,7 @@ embedded-hal = "1.0.0"
 embedded-hal-async = "1.0.0"
 embedded-io = "0.7.1"
 embedded-io-async = "0.7.0"
-fake-bus = "0.1.0"
+fake-bus = "0.2.0"
 hardware-commands = "0.1.0"
 tof400f-commands = { path = "tof400f-commands", version = "0.1.0" }
 # Path only: a dev-dependency without a version is dropped on publish, so the unpublished
