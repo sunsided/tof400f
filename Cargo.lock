@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "tof400f-commands"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "defmt",
  "hardware-commands",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "tof400f-ng"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "defmt",
  "embassy-futures",
