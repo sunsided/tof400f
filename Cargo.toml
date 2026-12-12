@@ -22,7 +22,7 @@ embedded-io = "0.7.1"
 embedded-io-async = "0.7.0"
 fake-bus = "0.2.0"
 hardware-commands = "0.1.0"
-tof400f-commands = { path = "tof400f-commands", version = "0.1.0" }
+tof400f-commands = { path = "tof400f-commands", version = "0.1.1" }
 # Path only: a dev-dependency without a version is dropped on publish, so the unpublished
 # model never has to be on crates.io.
 tof400f-sim = { path = "tof400f-sim" }

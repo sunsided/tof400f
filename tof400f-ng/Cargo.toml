@@ -6,7 +6,7 @@ keywords = ["tof400f", "vl53l1x", "time-of-flight", "modbus", "no-std"]
 readme = "README.md"
 # The tests need the unpublished sim crate.
 exclude = ["tests/"]
-version = "0.1.0"
+version = "0.1.1"
 authors.workspace = true
 license = "(EUPL-1.2 OR MIT OR Apache-2.0) AND BSD-3-Clause"
 repository.workspace = true

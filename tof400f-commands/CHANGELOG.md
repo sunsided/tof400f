@@ -5,6 +5,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/sunsided/tof400f/compare/tof400f-commands-v0.1.0...tof400f-commands-v0.1.1) - 2026-12-12
+
 ## [0.1.0](https://github.com/sunsided/tof400f/releases/tag/tof400f-commands-v0.1.0) - 2026-12-09
 
 ### Added
